@@ -21,11 +21,20 @@ theorem two_loop_su3_beta1_exact : (34 : Int) * 3 * 3 / 3 = 102 ∧ (102 : Int) 
 theorem peter_weyl_dim_positive (two_j : Nat) : two_j + 1 ≥ 1 := by
   omega
 
+theorem int_sq_nonneg (v : Int) : 0 ≤ v * v := by
+  cases Int.le_total 0 v with
+  | inl h => exact Int.mul_nonneg h h
+  | inr h =>
+    have hn : 0 ≤ -v := by omega
+    have hmul : 0 ≤ (-v) * (-v) := Int.mul_nonneg hn hn
+    rw [Int.neg_mul_neg] at hmul
+    exact hmul
+
 theorem os_diagonal_reflection_positivity (lam0 lam1 v0 v1 : Int)
     (h0 : 0 ≤ lam0) (h1 : 0 ≤ lam1) :
     0 ≤ lam0 * (v0 * v0) + lam1 * (v1 * v1) := by
-  have hv0 : 0 ≤ v0 * v0 := Int.mul_self_nonneg v0
-  have hv1 : 0 ≤ v1 * v1 := Int.mul_self_nonneg v1
+  have hv0 : 0 ≤ v0 * v0 := int_sq_nonneg v0
+  have hv1 : 0 ≤ v1 * v1 := int_sq_nonneg v1
   have t0 : 0 ≤ lam0 * (v0 * v0) := Int.mul_nonneg h0 hv0
   have t1 : 0 ≤ lam1 * (v1 * v1) := Int.mul_nonneg h1 hv1
   omega
