@@ -1,0 +1,101 @@
+// ============================================================================
+// UNA-L (.ul) Math Kernel #2: 4D Yang-Mills Asymptotic Freedom & Casimir Verifier
+// Authorship Provenance: EXTERNALLY_ASSISTED_RESEARCH_PROTOTYPE_NOT_NATIVE_UNA
+// Epistemic Boundary:
+//   - Verifies exact 1-loop Gross-Wilczek-Politzer asymptotic freedom
+//     (3*beta_0 = 11*N_c - 2*N_f > 0) and fundamental SU(N_c) Casimir numerator
+//     (N_c^2 - 1 > 0) via trapping arithmetic (+, -, *).
+//   - Does NOT claim a proof of the continuum 4D Yang-Mills Mass Gap conjecture.
+// ============================================================================
+
+@c_import("stdio.h");
+
+comptime MIN_GAUGE_RANK: u32 = 2;
+comptime MAX_BATCH_GROUPS: usize = 256;
+comptime GATE_ARMED: u32 = 1;
+
+enum YmErr {
+    GateDisarmed,
+    LengthMismatch,
+    EmptyBatch,
+    BatchTooLarge,
+    InvalidGaugeRank,
+    AsymptoticFreedomViolated,
+    InvalidCasimir,
+}
+
+struct YmBatchState {
+    groups_verified: u32;
+    max_three_beta0: u32;
+    receipt_ticks: u32;
+}
+
+@export_c
+fn check_asymptotic_freedom_single(nc: u32, nf: u32) -> u32 ! YmErr {
+    if (nc < MIN_GAUGE_RANK) {
+        return Err(YmErr::InvalidGaugeRank);
+    }
+    let gluon_term: u32 = 11 * nc;
+    let quark_term: u32 = 2 * nf;
+    if (gluon_term <= quark_term) {
+        return Err(YmErr::AsymptoticFreedomViolated);
+    }
+    let three_beta0: u32 = gluon_term - quark_term;
+    let nc_sq: u32 = nc * nc;
+    if (nc_sq <= 1) {
+        return Err(YmErr::InvalidCasimir);
+    }
+    let casimir_num: u32 = nc_sq - 1;
+    if (casimir_num == 0) {
+        return Err(YmErr::InvalidCasimir);
+    }
+    return Ok(three_beta0);
+}
+
+@export_c
+fn verify_ym_gauge_batch(
+    gate_reg: mmio<0x60002000, u32>,
+    state: cap<YmArena, YmBatchState>,
+    nc_list: slice[u32],
+    nf_list: slice[u32]
+) -> u32 ! YmErr {
+    let gate_val: u32 = gate_reg.read();
+    if (gate_val != GATE_ARMED) {
+        return Err(YmErr::GateDisarmed);
+    }
+
+    let n_c: usize = nc_list.len();
+    let n_f: usize = nf_list.len();
+    if (n_c == 0) {
+        return Err(YmErr::EmptyBatch);
+    }
+    if (n_c != n_f) {
+        return Err(YmErr::LengthMismatch);
+    }
+    if (n_c > MAX_BATCH_GROUPS) {
+        return Err(YmErr::BatchTooLarge);
+    }
+
+    region YmArena {
+        let mut idx: usize = 0;
+        let mut max_b0: u32 = 0;
+        let mut verified_count: u32 = 0;
+
+        while (idx < n_c) {
+            let nc_val: u32 = nc_list.get(idx);
+            let nf_val: u32 = nf_list.get(idx);
+            let b0_val: u32 = try check_asymptotic_freedom_single(nc_val, nf_val);
+            if (b0_val > max_b0) {
+                max_b0 = b0_val;
+            }
+            verified_count = verified_count + 1;
+            idx = idx + 1;
+        }
+
+        state.groups_verified = verified_count;
+        state.max_three_beta0 = max_b0;
+        let next_tick: u32 = state.receipt_ticks +% 1;
+        state.receipt_ticks = next_tick;
+        return Ok(verified_count);
+    }
+}
